@@ -145,7 +145,13 @@ export class ChatPanel {
 	private constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, controller: SessionController) {
 		this.panel = panel;
 		panel.webview.html = buildHtml(panel.webview, extensionUri);
-		const wiring = wireWebview(panel.webview, controller);
+		const wiring = wireWebview(panel.webview, controller, (message) => {
+			const status = message.type === "snapshot" || message.type === "status" ? message.status : null;
+			if (!status) return;
+			const name = status.sessionName?.trim();
+			const title = name ? `PA: ${name}` : "Prime Agent";
+			if (panel.title !== title) panel.title = title;
+		});
 		panel.onDidDispose(() => {
 			wiring.dispose();
 			if (ChatPanel.current === this) ChatPanel.current = null;
@@ -153,9 +159,10 @@ export class ChatPanel {
 	}
 }
 
-function wireWebview(webview: vscode.Webview, controller: SessionController): vscode.Disposable {
+function wireWebview(webview: vscode.Webview, controller: SessionController, onPost?: (message: HostToWebview) => void): vscode.Disposable {
 	const sink = {
 		post: (message: HostToWebview) => {
+			onPost?.(message);
 			const done = webview.postMessage(message);
 			if (typeof (done as Promise<boolean>).then === "function") {
 				void (done as Promise<boolean>).then((ok) => {
